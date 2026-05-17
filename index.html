@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber Interactivity Hub</title>
+    <style>
+        :root {
+            --primary: #00f2fe;
+            --secondary: #4facfe;
+            --bg: #0a0a12;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background-color: var(--bg);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            perspective: 1000px; /* 開啟 3D 視角空間 */
+        }
+
+        /* 背景畫布：用來繪製互動粒子 */
+        #particle-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none; /* 讓滑鼠事件穿透到下層 */
+        }
+
+        /* 3D 互動卡片 */
+        .interactive-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 30px;
+            padding: 50px 40px;
+            width: 380px;
+            text-align: center;
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4);
+            z-index: 10;
+            transform-style: preserve-3d; /* 讓子元件也能有 3D 層次 */
+            transition: transform 0.1s ease, border-color 0.3s ease;
+            cursor: pointer;
+        }
+
+        /* 標題帶有 3D 浮出效果 */
+        h1 {
+            font-size: 2.8rem;
+            margin: 0 0 10px 0;
+            background: linear-gradient(135deg, #fff 0%, #a6c0fe 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 3px;
+            transform: translateZ(50px); /* 向上浮起 50px */
+            transition: transform 0.3s ease;
+        }
+
+        p {
+            color: #7e8fa9;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            margin-bottom: 35px;
+            transform: translateZ(30px); /* 向上浮起 30px */
+        }
+
+        /* 核心互動按鈕 */
+        .glow-btn {
+            background: transparent;
+            border: 2px solid var(--primary);
+            color: #fff;
+            padding: 15px 40px;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 50px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: translateZ(40px);
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.2);
+        }
+
+        /* 按鈕滑過時的液態填充效果 */
+        .glow-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            transition: all 0.4s ease;
+            z-index: -1;
+        }
+
+        .glow-btn:hover {
+            color: var(--bg);
+            box-shadow: 0 0 35px rgba(0, 242, 254, 0.7);
+            transform: translateZ(60px) scale(1.05);
+        }
+
+        .glow-btn:hover::before {
+            left: 0;
+        }
+
+        /* 點擊後的狀態切換（用 JS 控制） */
+        .interactive-card.activated {
+            border-color: #00ff88;
+            box-shadow: 0 30px 70px rgba(0, 255, 136, 0.2);
+        }
+        
+        .interactive-card.activated h1 {
+            background: linear-gradient(135deg, #fff 0%, #00ff88 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="particle-canvas"></canvas>
+
+    <div class="interactive-card" id="cyber-card">
+        <h1 id="main-title">CORE V1</h1>
+        <p id="status-text">系統處於待命狀態。請移動滑鼠感受 3D 矩陣傾斜，或點擊下方按鈕引爆粒子。</p>
+        <button class="glow-btn" id="action-btn">能量釋放</button>
+    </div>
+
+    <script>
+        const card = document.getElementById('cyber-card');
+        const btn = document.getElementById('action-btn');
+        const title = document.getElementById('main-title');
+        const statusText = document.getElementById('status-text');
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // 調整畫布大小
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 互動效果一：滑鼠移動時的 3D 卡片傾斜 (Tilt Effect) ---
+        document.addEventListener('mousemove', (e) => {
+            const xAxis = (window.innerWidth / 2 - e.pageX) / 20;  // 旋轉角度計算
+            const yAxis = (window.innerHeight / 2 - e.pageY) / 20;
+            card.style.transform = `rotateY(${xAxis}deg) rotateX(${-yAxis}deg)`;
+        });
+
+        // 滑鼠離開時復原
+        document.addEventListener('mouseleave', () => {
+            card.style.transform = `rotateY(0deg) rotateX(0deg)`;
+        });
+
+
+        // --- 互動效果二：Canvas 背景粒子系統 ---
+        let particles = [];
+        class Particle {
+            constructor(x, y, isExplosion = false) {
+                this.x = x;
+                this.y = y;
+                // 如果是按鈕引爆的粒子，速度會噴發；一般背景粒子則緩慢飄動
+                this.speedX = isExplosion ? (Math.random() - 0.5) * 15 : (Math.random() - 0.5) * 1.5;
+                this.speedY = isExplosion ? (Math.random() - 0.5) * 15 : (Math.random() - 0.5) * 1.5;
+                this.size = Math.random() * 3 + 1;
+                this.color = isExplosion ? `hsl(${Math.random() * 60 + 120}, 100%, 60%)` : 'rgba(0, 242, 254, 0.3)';
+                this.alpha = 1;
+                this.isExplosion = isExplosion;
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                if (this.isExplosion) {
+                    this.alpha -= 0.02; // 爆炸粒子會逐漸淡出
+                }
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = this.isExplosion ? 15 : 0;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // 初始化背景常駐粒子
+        function initBackgroundParticles() {
+            for (let i = 0; i < 60; i++) {
+                particles.push(new Particle(Math.random() * canvas.width, Math.random() * canvas.height));
+            }
+        }
+        initBackgroundParticles();
+
+        // 動態渲染迴圈 (Animation Loop)
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            particles
